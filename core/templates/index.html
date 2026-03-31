@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ResQ — Disaster Rescue Command</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Sora:wght@600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root {
+    --bg: #f0f4ff;
+    --surface: #ffffff;
+    --surface2: #eef1fb;
+    --border: #dde3f5;
+    --accent: #d62839;
+    --accent2: #f77f00;
+    --accent3: #059669;
+    --text: #111827;
+    --text-muted: #6b7280;
+    --critical: #d62839;
+    --warning: #ea7600;
+    --safe: #059669;
+    --info: #2563eb;
+    --sidebar-bg: #ffffff;
+    --sidebar-text: #374151;
+    --sidebar-muted: #9ca3af;
+    --sidebar-active-bg: rgba(214,40,57,0.08);
+    --shadow-sm: 0 1px 4px rgba(17,24,39,0.07), 0 1px 2px rgba(17,24,39,0.04);
+    --shadow-md: 0 4px 16px rgba(17,24,39,0.10), 0 2px 6px rgba(17,24,39,0.05);
+    --shadow-lg: 0 8px 30px rgba(17,24,39,0.12);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    background: linear-gradient(160deg, #eef1ff 0%, #f5f7ff 50%, #fdf0f2 100%);
+    background-attachment: fixed;
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; width: 220px;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    z-index: 100;
+    box-shadow: 2px 0 20px rgba(17,24,39,0.07);
+  }
+  .logo {
+    padding: 24px 20px 20px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(135deg, #fff8f8 0%, #ffffff 100%);
+  }
+  .logo h1 {
+    font-family: 'Sora', sans-serif;
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: var(--accent);
+    line-height: 1;
+  }
+  .logo span { font-size: 10px; color: var(--sidebar-muted); letter-spacing: 2px; text-transform: uppercase; }
+
+  .nav { flex: 1; padding: 12px 10px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+    color: var(--sidebar-text);
+    font-size: 13.5px; font-weight: 500;
+    transition: all .18s;
+    border-radius: 9px;
+    margin-bottom: 2px;
+    border-left: none;
+  }
+  .nav-item:hover { color: var(--accent); background: rgba(214,40,57,0.06); }
+  .nav-item.active { color: var(--accent); background: var(--sidebar-active-bg); font-weight: 700; box-shadow: 0 1px 4px rgba(214,40,57,0.10); }
+  .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+
+  .sidebar-footer {
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+    font-size: 12px; color: var(--sidebar-muted);
+    background: var(--surface2);
+  }
+  .live-dot {
+    display: inline-block; width: 8px; height: 8px;
+    background: var(--safe); border-radius: 50%;
+    animation: pulse 1.5s infinite;
+    margin-right: 6px;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  /* ── MAIN ── */
+  .main {
+    margin-left: 220px;
+    min-height: 100vh;
+    display: flex; flex-direction: column;
+  }
+
+  .topbar {
+    height: 60px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 28px;
+    position: sticky; top: 0; z-index: 50;
+    box-shadow: 0 1px 6px rgba(17,24,39,0.06);
+  }
+  .topbar-title { font-family: 'Sora', sans-serif; font-size: 16px; font-weight: 700; letter-spacing: 0.3px; color: var(--text); }
+  .topbar-right { display: flex; gap: 10px; align-items: center; }
+  .badge {
+    padding: 4px 10px; border-radius: 6px;
+    font-family: 'Plus Jakarta Sans', sans-serif; font-size: 11px; font-weight: 600;
+  }
+  .badge-red { background: #fff1f2; color: var(--critical); border: 1px solid #ffd0d3; }
+  .badge-green { background: #edfaf5; color: var(--safe); border: 1px solid #b3edd9; }
+  .time-display { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text-muted); background: var(--surface2); padding: 4px 10px; border-radius: 6px; }
+
+  /* ── PAGES ── */
+  .page { display: none; padding: 28px; animation: fadeIn .3s ease; }
+  .page.active { display: block; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+  /* ── STAT CARDS ── */
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 20px 22px; position: relative; overflow: hidden;
+    box-shadow: var(--shadow-sm); transition: box-shadow .2s, transform .2s;
+  }
+  .stat-card:hover { box-shadow: var(--shadow-md); transform: translateY(-1px); }
+  .stat-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    border-radius: 12px 12px 0 0;
+  }
+  .stat-card.red::before { background: var(--critical); }
+  .stat-card.orange::before { background: var(--warning); }
+  .stat-card.green::before { background: var(--safe); }
+  .stat-card.blue::before { background: var(--info); }
+  .stat-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--text-muted); margin-bottom: 10px; font-weight: 700; }
+  .stat-value { font-family: 'Sora', sans-serif; font-size: 38px; font-weight: 800; line-height: 1; }
+  .stat-card.red .stat-value { color: var(--critical); }
+  .stat-card.orange .stat-value { color: var(--warning); }
+  .stat-card.green .stat-value { color: var(--safe); }
+  .stat-card.blue .stat-value { color: var(--info); }
+  .stat-sub { font-size: 12px; color: var(--text-muted); margin-top: 7px; font-weight: 500; }
+
+  /* ── GRID LAYOUT ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+  .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+  .full-col { margin-bottom: 20px; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+    transition: box-shadow .2s;
+  }
+  .card:hover {
+    box-shadow: var(--shadow-md);
+  }
+  .card-header {
+    padding: 15px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface);
+  }
+  .card-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-muted); }
+  .card-body { padding: 20px; }
+
+  /* ── MAP ── */
+  #map { height: 380px; border-radius: 0 0 12px 12px; }
+  .leaflet-container { background: #e8ecf4 !important; }
+
+  /* ── TABLE ── */
+  table { width: 100%; border-collapse: collapse; }
+  thead th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-muted); padding: 10px 16px; text-align: left; border-bottom: 1px solid var(--border); background: var(--surface2); font-weight: 700; }
+  tbody tr { border-bottom: 1px solid var(--border); transition: background .12s; }
+  tbody tr:hover { background: var(--surface2); }
+  tbody td { padding: 12px 16px; font-size: 13px; color: var(--text); }
+  tbody tr:last-child { border-bottom: none; }
+
+  /* ── STATUS PILLS ── */
+  .pill {
+    display: inline-block; padding: 3px 10px; border-radius: 20px;
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px;
+  }
+  .pill-red { background: #fff1f2; color: #c0152a; border: 1px solid #ffd0d3; }
+  .pill-orange { background: #fff7ed; color: #c05e00; border: 1px solid #fed7aa; }
+  .pill-green { background: #edfaf5; color: #057a5c; border: 1px solid #b3edd9; }
+  .pill-blue { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+
+  /* ── BUTTONS ── */
+  .btn {
+    padding: 9px 18px; border-radius: 8px; border: none; cursor: pointer;
+    font-family: 'Plus Jakarta Sans', sans-serif; font-size: 13px; font-weight: 600;
+    transition: all .18s; display: inline-flex; align-items: center; gap: 7px;
+  }
+  .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 2px 8px rgba(230,57,70,0.2); }
+  .btn-primary:hover { background: #cc2f3b; transform: translateY(-1px); box-shadow: 0 4px 14px rgba(230,57,70,0.3); }
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); background: #fff1f2; }
+  .btn-green { background: #edfaf5; color: var(--safe); border: 1px solid #b3edd9; }
+  .btn-green:hover { background: #d0f5e8; }
+  .btn-sm { padding: 5px 12px; font-size: 12px; border-radius: 6px; }
+
+  /* ── FORM ── */
+  .form-group { margin-bottom: 16px; }
+  .form-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-muted); margin-bottom: 6px; display: block; font-weight: 700; }
+  .form-input, .form-select, .form-textarea {
+    width: 100%; padding: 9px 13px;
+    background: var(--surface); border: 1.5px solid var(--border); border-radius: 8px;
+    color: var(--text); font-family: 'Plus Jakarta Sans', sans-serif; font-size: 13.5px;
+    transition: border-color .18s, box-shadow .18s;
+  }
+  .form-input:focus, .form-select:focus, .form-textarea:focus {
+    outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(230,57,70,0.1);
+  }
+  .form-select option { background: #fff; color: var(--text); }
+  .form-textarea { resize: vertical; min-height: 80px; }
+  .form-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  /* ── PRIORITY METER ── */
+  .priority-bar { height: 5px; background: var(--surface2); border-radius: 3px; overflow: hidden; margin-top: 4px; border: 1px solid var(--border); }
+  .priority-fill { height: 100%; border-radius: 3px; transition: width .5s; }
+
+  /* ── CHAT ── */
+  .chat-window {
+    height: 280px; overflow-y: auto; padding: 14px;
+    background: var(--surface2); border-radius: 10px; border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px;
+  }
+  .chat-msg { display: flex; gap: 10px; align-items: flex-start; }
+  .chat-avatar {
+    width: 32px; height: 32px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700; flex-shrink: 0;
+  }
+  .chat-bubble {
+    background: var(--surface); border-radius: 10px; padding: 9px 13px;
+    font-size: 13px; max-width: 80%; border: 1px solid var(--border); color: var(--text);
+    box-shadow: var(--shadow-sm);
+  }
+  .chat-meta { font-size: 11px; color: var(--text-muted); margin-bottom: 3px; font-weight: 600; }
+  .chat-input-row { display: flex; gap: 8px; }
+  .chat-input-row .form-input { flex: 1; }
+
+  /* ── RESOURCE BARS ── */
+  .resource-item { margin-bottom: 16px; }
+  .resource-label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 6px; font-weight: 500; color: var(--text); }
+  .resource-bar { height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden; border: 1px solid var(--border); }
+  .resource-fill { height: 100%; border-radius: 4px; transition: width .6s; }
+
+  /* ── ALERTS ── */
+  .alert {
+    padding: 12px 16px; border-radius: 10px; margin-bottom: 10px;
+    font-size: 13px; display: flex; align-items: flex-start; gap: 10px;
+    border: 1px solid; font-weight: 500;
+  }
+  .alert-red { background: #fff1f2; border-color: #ffd0d3; color: #9b1726; }
+  .alert-orange { background: #fff7ed; border-color: #fed7aa; color: #9a3412; }
+  .alert-green { background: #edfaf5; border-color: #b3edd9; color: #065f46; }
+
+  /* ── TEAM CARDS ── */
+  .team-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .team-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px; box-shadow: var(--shadow-sm);
+    transition: box-shadow .2s, transform .2s;
+  }
+  .team-card:hover { box-shadow: var(--shadow-md); transform: translateY(-1px); }
+  .team-card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+  .team-name { font-weight: 700; font-size: 14px; color: var(--text); }
+  .team-meta { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; font-weight: 500; }
+  .team-progress { font-size: 12px; color: var(--text-muted); }
+
+  /* ── ANALYTICS ── */
+  .chart-wrap { position: relative; height: 220px; }
+
+  /* ── AI SECTION ── */
+  .ai-result {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; margin-top: 14px; font-size: 13px; line-height: 1.7; display: none;
+  }
+  .ai-result.show { display: block; animation: fadeIn .3s ease; }
+  .ai-tag { font-size: 10px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--safe); font-weight: 700; margin-bottom: 8px; }
+  .score-display { font-family: 'Sora', sans-serif; font-size: 58px; font-weight: 800; line-height: 1; margin: 8px 0; }
+
+  /* ── SCROLLBAR ── */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: var(--surface2); }
+  ::-webkit-scrollbar-thumb { background: #c5cee8; border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: #a9b4d4; }
+
+  /* ── NOTIFICATION TOAST ── */
+  .toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: #ffffff; border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 18px; font-size: 13px; color: var(--text);
+    display: flex; align-items: center; gap: 10px;
+    transform: translateY(80px); opacity: 0;
+    transition: all .3s; z-index: 999; max-width: 320px; font-weight: 500;
+    box-shadow: var(--shadow-lg);
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast-icon { font-size: 18px; }
+
+  /* ── MODAL ── */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(17,24,39,0.30);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 200; opacity: 0; pointer-events: none; transition: opacity .2s;
+    backdrop-filter: blur(4px);
+  }
+  .modal-overlay.show { opacity: 1; pointer-events: all; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    padding: 28px; width: 480px; max-width: 90vw;
+    transform: scale(.96); transition: transform .2s;
+    box-shadow: 0 20px 60px rgba(26,29,46,0.18);
+  }
+  .modal-overlay.show .modal { transform: scale(1); }
+  .modal-title { font-family: 'Sora', sans-serif; font-size: 20px; font-weight: 800; margin-bottom: 20px; color: var(--text); }
+
+  .section-divider {
+    display: flex; align-items: center; gap: 12px;
+    margin: 24px 0 18px;
+  }
+  .section-divider span { font-size: 11px; text-transform: uppercase; letter-spacing: 2px; color: var(--text-muted); white-space: nowrap; }
+  .section-divider::before, .section-divider::after { content:''; flex:1; height:1px; background: var(--border); }
+
+  /* ── LIVE LOCATION ── */
+  .loc-panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 18px; margin-bottom: 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    flex-wrap: wrap; box-shadow: var(--shadow-sm);
+  }
+  .loc-coords { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--safe); font-weight: 600; }
+  .loc-status { font-size: 12px; color: var(--text-muted); font-weight: 500; }
+  .pulsing-marker {
+    width: 16px; height: 16px; border-radius: 50%; background: var(--info);
+    box-shadow: 0 0 0 0 rgba(58,123,213,.6); animation: sonar 1.8s infinite; border: 2px solid #fff;
+  }
+  @keyframes sonar {
+    0%  { box-shadow: 0 0 0 0 rgba(58,123,213,.7); }
+    70% { box-shadow: 0 0 0 12px rgba(58,123,213,0); }
+    100%{ box-shadow: 0 0 0 0 rgba(58,123,213,0); }
+  }
+  .team-tracker-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px;
+  }
+  .team-tracker-row:last-child { border-bottom: none; }
+  .team-loc-coords { font-family: 'JetBrains Mono',monospace; font-size: 11px; color: var(--text-muted); }
+  .camp-dist-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 14px; background: var(--surface2); border-radius: 10px; margin-bottom: 10px;
+    border: 1px solid var(--border);
+  }
+  .camp-dist-km { font-family: 'Sora',sans-serif; font-size: 26px; font-weight: 800; color: var(--safe); }
+  .camp-dist-km.far { color: var(--warning); }
+  .camp-dist-km.very-far { color: var(--critical); }
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="logo">
+    <h1>ResQ</h1>
+    <span>Disaster Command</span>
+  </div>
+  <nav class="nav">
+    <div class="nav-item active" onclick="showPage('dashboard',this)"><span class="nav-icon">📊</span> Dashboard</div>
+    <div class="nav-item" onclick="showPage('map',this)"><span class="nav-icon">🗺️</span> Live Map</div>
+    <div class="nav-item" onclick="showPage('victims',this)"><span class="nav-icon">🆘</span> Victims</div>
+    <div class="nav-item" onclick="showPage('teams',this)"><span class="nav-icon">🚑</span> Rescue Teams</div>
+    <div class="nav-item" onclick="showPage('resources',this)"><span class="nav-icon">📦</span> Resources</div>
+    <div class="nav-item" onclick="showPage('comms',this)"><span class="nav-icon">📡</span> Communication</div>
+    <div class="nav-item" onclick="showPage('ai',this)"><span class="nav-icon">🤖</span> AI Priority</div>
+    <div class="nav-item" onclick="showPage('analytics',this)"><span class="nav-icon">📈</span> Analytics</div>
+    <div class="nav-item" onclick="showPage('report',this)"><span class="nav-icon">📝</span> Report Victim</div>
+  </nav>
+  <div class="sidebar-footer">
+    <div><span class="live-dot"></span>System Live</div>
+    <div style="margin-top:4px;font-family:'JetBrains Mono',monospace;font-size:11px;" id="sidebar-time"></div>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="topbar">
+    <span class="topbar-title" id="page-title">Dashboard</span>
+    <div class="topbar-right">
+      <span class="badge badge-red">🔴 ACTIVE DISASTER</span>
+      <span class="badge badge-green">✓ 12 Teams Deployed</span>
+      <span class="time-display" id="top-time"></span>
+    </div>
+  </div>
+
+  <!-- ════════ DASHBOARD ════════ -->
+  <div class="page active" id="page-dashboard">
+    <div class="stats-grid">
+      <div class="stat-card red">
+        <div class="stat-label">Victims Reported</div>
+        <div class="stat-value" id="s-reported">147</div>
+        <div class="stat-sub">↑ 12 in last hour</div>
+      </div>
+      <div class="stat-card orange">
+        <div class="stat-label">Pending Rescue</div>
+        <div class="stat-value" id="s-pending">63</div>
+        <div class="stat-sub">High priority: 18</div>
+      </div>
+      <div class="stat-card green">
+        <div class="stat-label">Rescued Safe</div>
+        <div class="stat-value" id="s-rescued">84</div>
+        <div class="stat-sub">57% rescue rate</div>
+      </div>
+      <div class="stat-card blue">
+        <div class="stat-label">Active Teams</div>
+        <div class="stat-value">12</div>
+        <div class="stat-sub">3 on standby</div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">⚡ Live Alerts</span>
+          <span class="pill pill-red">3 Critical</span>
+        </div>
+        <div class="card-body">
+          <div class="alert alert-red">🚨 Zone B — Building collapse reported. 20+ trapped. Team Alpha dispatched.</div>
+          <div class="alert alert-orange">⚠️ Zone D — Flood levels rising. Evacuation in progress.</div>
+          <div class="alert alert-orange">⚠️ Medical supply at Camp 3 below threshold. Restock needed.</div>
+          <div class="alert alert-green">✓ Zone A — All survivors evacuated. Area secured.</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">🚑 Team Status</span>
+          <button class="btn btn-secondary btn-sm" onclick="showPage('teams',document.querySelectorAll('.nav-item')[4])">View All</button>
+        </div>
+        <div class="card-body">
+          <table>
+            <thead><tr><th>Team</th><th>Zone</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr><td>Alpha</td><td>Zone B</td><td><span class="pill pill-red">On Mission</span></td></tr>
+              <tr><td>Bravo</td><td>Zone C</td><td><span class="pill pill-red">On Mission</span></td></tr>
+              <tr><td>Charlie</td><td>Base</td><td><span class="pill pill-green">Available</span></td></tr>
+              <tr><td>Delta</td><td>Zone D</td><td><span class="pill pill-orange">Evacuating</span></td></tr>
+              <tr><td>Echo</td><td>Base</td><td><span class="pill pill-blue">Standby</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <div class="card-header"><span class="card-title">📦 Resource Snapshot</span></div>
+        <div class="card-body">
+          <div class="resource-item">
+            <div class="resource-label"><span>Food Packets</span><span>68%</span></div>
+            <div class="resource-bar"><div class="resource-fill" style="width:68%;background:var(--safe)"></div></div>
+          </div>
+          <div class="resource-item">
+            <div class="resource-label"><span>Water (Litres)</span><span>42%</span></div>
+            <div class="resource-bar"><div class="resource-fill" style="width:42%;background:var(--warning)"></div></div>
+          </div>
+          <div class="resource-item">
+            <div class="resource-label"><span>Medical Kits</span><span>18%</span></div>
+            <div class="resource-bar"><div class="resource-fill" style="width:18%;background:var(--critical)"></div></div>
+          </div>
+          <div class="resource-item">
+            <div class="resource-label"><span>Tents</span><span>75%</span></div>
+            <div class="resource-bar"><div class="resource-fill" style="width:75%;background:var(--safe)"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">📈 Rescue Progress</span></div>
+        <div class="card-body">
+          <div class="chart-wrap"><canvas id="dashChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════ LIVE MAP ════════ -->
+  <div class="page" id="page-map">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">🗺️ Disaster Zone Map</span>
+        <div style="display:flex;gap:10px;align-items:center">
+          <span style="font-size:12px;color:var(--text-muted)">
+            🔴 Victims &nbsp; 🟢 Teams &nbsp; 🔵 Camps &nbsp; 🟠 Danger Zones
+          </span>
+          <button class="btn btn-secondary btn-sm" onclick="addRandomMarker()">+ Add Victim</button>
+        </div>
+      </div>
+      <div id="map"></div>
+    </div>
+    <div style="margin-top:16px" class="two-col">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Zone Severity</span></div>
+        <div class="card-body">
+          <table>
+            <thead><tr><th>Zone</th><th>Severity</th><th>Population</th><th>Teams</th></tr></thead>
+            <tbody>
+              <tr><td>Zone A</td><td><span class="pill pill-green">Low</span></td><td>1,200</td><td>2</td></tr>
+              <tr><td>Zone B</td><td><span class="pill pill-red">Critical</span></td><td>3,500</td><td>4</td></tr>
+              <tr><td>Zone C</td><td><span class="pill pill-orange">Medium</span></td><td>2,100</td><td>3</td></tr>
+              <tr><td>Zone D</td><td><span class="pill pill-orange">High</span></td><td>4,200</td><td>3</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Route Optimization</span></div>
+        <div class="card-body">
+          <div class="form-group">
+            <label class="form-label">From Team</label>
+            <select class="form-select">
+              <option>Alpha — Zone B</option>
+              <option>Bravo — Zone C</option>
+              <option>Charlie — Base</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">To Victim Location</label>
+            <select class="form-select">
+              <option>VIC-042 — Block 7, Sector 3</option>
+              <option>VIC-061 — Near Bridge 12</option>
+              <option>VIC-078 — Hillside Road</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" onclick="optimizeRoute()">⚡ Optimize Route</button>
+          <div id="route-result" style="margin-top:12px;font-size:13px;color:var(--safe);display:none">
+            ✓ Optimal route calculated: 4.2 km via NH-48 bypass. ETA: 8 min.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════ VICTIMS ════════ -->
+ <div class="page" id="page-victims">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+      <div>
+        <h2 style="font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:2px">Victim Registry</h2>
+        <div style="font-size:13px;color:var(--text-muted)">All reported victims and their current rescue status</div>
+      </div>
+      <button class="btn btn-primary" onclick="showPage('report',document.querySelectorAll('.nav-item')[8])">+ Report New Victim</button>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">All Reports</span>
+        <div style="display:flex;gap:10px">
+          <select class="form-select" style="width:140px;padding:6px 10px;font-size:13px" onchange="filterVictims(this.value)">
+            <option value="all">All Status</option>
+            <option value="critical">Critical</option>
+            <option value="pending">Pending</option>
+            <option value="rescued">Rescued</option>
+          </select>
+        </div>
+      </div>
+      <div class="card-body" style="padding:0">
+        <table id="victim-table">
+          <thead>
+            <tr><th>ID</th><th>Name</th><th>Location</th><th>Condition</th><th>Priority</th><th>Status</th><th>Action</th></tr>
+          </thead>
+          <tbody id="victim-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════ TEAMS ════════ -->
+  <div class="page" id="page-teams">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+      <div>
+        <h2 style="font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:2px">Rescue Teams</h2>
+        <div style="font-size:13px;color:var(--text-muted)">Manage and deploy rescue units</div>
+      </div>
+      <button class="btn btn-primary" onclick="showModal('addTeamModal')">+ Add Team</button>
+    </div>
+    <div class="team-grid" id="team-grid"></div>
+  </div>
+
+  <!-- ════════ RESOURCES ════════ -->
+  <div class="page" id="page-resources">
+    <h2 style="font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:2px;margin-bottom:20px">Resource Management</h2>
+    <div class="stats-grid" style="grid-template-columns:repeat(4,1fr)">
+      <div class="stat-card green"><div class="stat-label">Food Packets</div><div class="stat-value" style="font-size:32px">6,800</div><div class="stat-sub">of 10,000 remaining</div></div>
+      <div class="stat-card orange"><div class="stat-label">Water (L)</div><div class="stat-value" style="font-size:32px">4,200</div><div class="stat-sub">⚠ Below target</div></div>
+      <div class="stat-card red"><div class="stat-label">Medical Kits</div><div class="stat-value" style="font-size:32px">180</div><div class="stat-sub">🔴 Critical low</div></div>
+      <div class="stat-card blue"><div class="stat-label">Tents</div><div class="stat-value" style="font-size:32px">750</div><div class="stat-sub">of 1,000 remaining</div></div>
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Camp Inventory</span></div>
+        <div class="card-body" style="padding:0">
+          <table>
+            <thead><tr><th>Camp</th><th>Food</th><th>Water</th><th>Medical</th><th>Tents</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr><td>Camp Alpha</td><td>2,400</td><td>1,800</td><td>80</td><td>300</td><td><span class="pill pill-green">Stocked</span></td></tr>
+              <tr><td>Camp Beta</td><td>1,200</td><td>900</td><td>40</td><td>180</td><td><span class="pill pill-orange">Low</span></td></tr>
+              <tr><td>Camp Gamma</td><td>3,200</td><td>1,500</td><td>60</td><td>270</td><td><span class="pill pill-green">Stocked</span></td></tr>
+              <tr><td>Camp Delta</td><td>0</td><td>0</td><td>0</td><td>0</td><td><span class="pill pill-red">Empty</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Supply Request</span></div>
+        <div class="card-body">
+          <div class="form-group">
+            <label class="form-label">Camp</label>
+            <select class="form-select">
+              <option>Camp Alpha</option><option>Camp Beta</option><option>Camp Gamma</option><option>Camp Delta</option>
+            </select>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">Resource Type</label>
+              <select class="form-select">
+                <option>Food Packets</option><option>Water</option><option>Medical Kits</option><option>Tents</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Quantity</label>
+              <input type="number" class="form-input" placeholder="e.g. 500"/>
+            </div>
+          </div>
+          <button class="btn btn-primary" onclick="showToast('📦 Supply request submitted successfully!')">Send Request</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">📊 Resource Levels by Camp</span></div>
+      <div class="card-body">
+        <div class="chart-wrap"><canvas id="resourceChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════ COMMUNICATION ════════ -->
+  <div class="page" id="page-comms">
+    <h2 style="font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:2px;margin-bottom:20px">Communication Hub</h2>
+    <div class="two-col">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">📡 Live Coordination Chat</span>
+          <span class="pill pill-green" style="font-size:10px">● WebSocket Live</span>
+        </div>
+        <div class="card-body">
+          <div class="chat-window" id="chat-window"></div>
+          <div class="chat-input-row">
+            <input type="text" class="form-input" id="chat-input" placeholder="Type message..." onkeydown="if(event.key==='Enter')sendChat()"/>
+            <button class="btn btn-primary" onclick="sendChat()">Send</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">📢 Broadcast Announcement</span></div>
+        <div class="card-body">
+          <div class="form-group">
+            <label class="form-label">Announcement Type</label>
+            <select class="form-select" id="ann-type">
+              <option>🚨 Emergency Alert</option>
+              <option>📦 Resource Delivery</option>
+              <option>✅ Zone Cleared</option>
+              <option>🏥 Medical Update</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Message</label>
+            <textarea class="form-textarea" id="ann-msg" placeholder="Write announcement here..."></textarea>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Send To</label>
+            <select class="form-select">
+              <option>All Teams & Camps</option>
+              <option>Rescue Teams Only</option>
+              <option>Camp Coordinators Only</option>
+              <option>Public Helpline</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" onclick="broadcastMsg()">📢 Broadcast Now</button>
+          <div id="broadcast-log" style="margin-top:14px"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:0">
+      <div class="card-header"><span class="card-title">📞 Helpline Chatbot</span></div>
+      <div class="card-body" style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+        <div>
+          <div class="chat-window" id="bot-window" style="height:220px"></div>
+          <div class="chat-input-row">
+            <input type="text" class="form-input" id="bot-input" placeholder="Ask for help..." onkeydown="if(event.key==='Enter')sendBot()"/>
+            <button class="btn btn-secondary" onclick="sendBot()">Ask</button>
+          </div>
+        </div>
+        <div>
+          <div style="font-size:13px;color:var(--text-muted);margin-bottom:10px">Quick Options</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <button class="btn btn-secondary btn-sm" onclick="botQuick('I need food and water')">🍛 Need food/water</button>
+            <button class="btn btn-secondary btn-sm" onclick="botQuick('Someone is injured')">🏥 Medical emergency</button>
+            <button class="btn btn-secondary btn-sm" onclick="botQuick('I am trapped')">🆘 I am trapped</button>
+            <button class="btn btn-secondary btn-sm" onclick="botQuick('Where is the nearest camp?')">🏕 Nearest camp?</button>
+            <button class="btn btn-secondary btn-sm" onclick="botQuick('Evacuation routes')">🚗 Evacuation routes</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════ AI PRIORITY ════════ -->
+  <div class="page" id="page-ai">
+    <h2 style="font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:2px;margin-bottom:6px">AI Priority Scoring</h2>
+    <div style="font-size:13px;color:var(--text-muted);margin-bottom:20px">ML model ranks rescue urgency based on injury, age, location, and conditions</div>
+    <div class="two-col">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Input Victim Details</span></div>
+        <div class="card-body">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">Age</label>
+              <input type="number" class="form-input" id="ai-age" placeholder="e.g. 65" value="65"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Injury Severity</label>
+              <select class="form-select" id="ai-injury">
+                <option value="3">Critical</option>
+                <option value="2">Moderate</option>
+                <option value="1">Minor</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">Location Risk</label>
+              <select class="form-select" id="ai-location">
+                <option value="3">Flood Zone</option>
+                <option value="2">Unstable Building</option>
+                <option value="1">Open Area</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Time Since Report (hrs)</label>
+              <input type="number" class="form-input" id="ai-time" placeholder="e.g. 3" value="3"/>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Additional Conditions</label>
+            <select class="form-select" id="ai-cond">
+              <option value="2">Child / Elderly / Pregnant</option>
+              <option value="1">Pre-existing illness</option>
+              <option value="0">None</option>
+            </select>
+          </div>
+          <button class="btn btn-primary" onclick="calcPriority()" style="width:100%">🤖 Calculate Priority Score</button>
+          <div class="ai-result" id="ai-result">
+            <div class="ai-tag">AI Priority Analysis</div>
+            <div class="score-display" id="ai-score-val">87</div>
+            <div id="ai-score-label" style="font-size:14px;font-weight:600;margin-bottom:10px"></div>
+            <div id="ai-explanation" style="color:var(--text-muted);font-size:13px;line-height:1.7"></div>
+            <div style="margin-top:12px">
+              <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px">Priority Level</div>
+              <div class="priority-bar"><div class="priority-fill" id="ai-bar" style="width:0%"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Priority Queue</span></div>
+        <div class="card-body" style="padding:0">
+          <table>
+            <thead><tr><th>Victim</th><th>Score</th><th>Key Factor</th><th>Action</th></tr></thead>
+            <tbody>
+              <tr><td>VIC-042</td><td><span style="color:var(--critical);font-weight:700">94</span></td><td>Elderly + Flood</td><td><button class="btn btn-primary btn-sm">Dispatch</button></td></tr>
+              <tr><td>VIC-017</td><td><span style="color:var(--critical);font-weight:700">89</span></td><td>Critical injury</td><td><button class="btn btn-primary btn-sm">Dispatch</button></td></tr>
+              <tr><td>VIC-063</td><td><span style="color:var(--warning);font-weight:700">76</span></td><td>Child + Collapse</td><td><button class="btn btn-secondary btn-sm">Queue</button></td></tr>
+              <tr><td>VIC-031</td><td><span style="color:var(--warning);font-weight:700">71</span></td><td>Moderate + Time</td><td><button class="btn btn-secondary btn-sm">Queue</button></td></tr>
+              <tr><td>VIC-055</td><td><span style="color:var(--safe);font-weight:700">48</span></td><td>Minor injury</td><td><button class="btn btn-secondary btn-sm">Queue</button></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════ ANALYTICS ════════ -->
+  <div class="page" id="page-analytics">
+    <h2 style="font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:2px;margin-bottom:20px">Analytics Dashboard</h2>
+    <div class="stats-grid">
+      <div class="stat-card red"><div class="stat-label">Total Reported</div><div class="stat-value">147</div><div class="stat-sub">Past 24 hours</div></div>
+      <div class="stat-card green"><div class="stat-label">Rescue Rate</div><div class="stat-value">57%</div><div class="stat-sub">↑ 8% from yesterday</div></div>
+      <div class="stat-card orange"><div class="stat-label">Avg Response</div><div class="stat-value">22m</div><div class="stat-sub">Target: 15 min</div></div>
+      <div class="stat-card blue"><div class="stat-label">Zones Cleared</div><div class="stat-value">1/4</div><div class="stat-sub">Zone A secured</div></div>
+    </div>
+    <div class="two-col">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Hourly Victim Reports</span></div>
+        <div class="card-body"><div class="chart-wrap"><canvas id="hourlyChart"></canvas></div></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Status Breakdown</span></div>
+        <div class="card-body"><div class="chart-wrap"><canvas id="statusChart"></canvas></div></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">Heatmap — Affected Areas</span></div>
+      <div id="heatmap-container" style="height:220px;background:var(--bg);border-radius:8px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center">
+        <canvas id="heatmapCanvas" style="position:absolute;inset:0;width:100%;height:100%"></canvas>
+        <div style="position:relative;z-index:2;text-align:center">
+          <div style="font-family:'Bebas Neue',sans-serif;font-size:18px;letter-spacing:2px;color:var(--text-muted)">DISASTER AREA HEATMAP</div>
+          <div style="font-size:12px;color:var(--text-muted)">Red = High density victims · Blue = Safe zones</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════ REPORT VICTIM ════════ -->
+  <div class="page" id="page-report">
+    <h2 style="font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:2px;margin-bottom:6px">Report a Victim</h2>
+    <div style="font-size:13px;color:var(--text-muted);margin-bottom:20px">Public submission form — anyone can report a trapped or injured person</div>
+    <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:20px">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Victim Information</span></div>
+        <div class="card-body">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">Victim Name</label>
+              <input type="text" class="form-input" id="rep-name" placeholder="Full name or Unknown"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Approx. Age</label>
+              <input type="number" class="form-input" id="rep-age" placeholder="e.g. 45"/>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Location / Address</label>
+            <input type="text" class="form-input" id="rep-loc" placeholder="Building, street, landmark"/>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">GPS Coordinates (optional)</label>
+              <input type="text" class="form-input" id="rep-gps" placeholder="12.9716, 77.5946"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Injury Condition</label>
+              <select class="form-select" id="rep-injury">
+                <option>Critical — Immediate help needed</option>
+                <option>Moderate — Injured but stable</option>
+                <option>Minor — Walking wounded</option>
+                <option>Unknown</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Situation Description</label>
+            <textarea class="form-textarea" id="rep-desc" placeholder="Describe the situation, number of people, hazards nearby..."></textarea>
+          </div>
+          <div class="form-group">
+  <label class="form-label">Upload Victim Photo</label>
+  <input type="file" class="form-input" id="rep-image" accept="image/*">
+</div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">Reporter Name</label>
+              <input type="text" class="form-input" id="rep-reporter" placeholder="Your name"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Contact Number</label>
+              <input type="text" class="form-input" id="rep-phone" placeholder="+91 XXXXX XXXXX"/>
+            </div>
+          </div>
+          <button class="btn btn-primary" style="width:100%;padding:14px" onclick="submitVictim()">🆘 Submit Report</button>
+        </div>
+      </div>
+      <div>
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-header"><span class="card-title">Emergency Contacts</span></div>
+          <div class="card-body">
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;background:var(--bg);border-radius:6px;border:1px solid var(--border)">
+                <div><div style="font-size:13px;font-weight:600">🚑 Ambulance</div><div style="font-size:12px;color:var(--text-muted)">Medical Emergency</div></div>
+                <div style="font-family:'JetBrains Mono',monospace;font-size:18px;color:var(--critical);font-weight:700">102</div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;background:var(--bg);border-radius:6px;border:1px solid var(--border)">
+                <div><div style="font-size:13px;font-weight:600">🔥 Fire & Rescue</div><div style="font-size:12px;color:var(--text-muted)">Fire / Collapse</div></div>
+                <div style="font-family:'JetBrains Mono',monospace;font-size:18px;color:var(--warning);font-weight:700">101</div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:10px;background:var(--bg);border-radius:6px;border:1px solid var(--border)">
+                <div><div style="font-size:13px;font-weight:600">🆘 Disaster Helpline</div><div style="font-size:12px;color:var(--text-muted)">ResQ Control</div></div>
+                <div style="font-family:'JetBrains Mono',monospace;font-size:18px;color:var(--safe);font-weight:700">1078</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Recent Submissions</span></div>
+          <div class="card-body" style="padding:0">
+            <table>
+              <thead><tr><th>ID</th><th>Time</th><th>Status</th></tr></thead>
+              <tbody id="recent-reports"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast">
+  <span class="toast-icon" id="toast-icon">✓</span>
+  <span id="toast-msg">Action completed</span>
+</div>
+
+<!-- ADD TEAM MODAL -->
+<div class="modal-overlay" id="addTeamModal" onclick="if(event.target===this)closeModal('addTeamModal')">
+  <div class="modal">
+    <div class="modal-title">Add New Team</div>
+    <div class="form-grid-2">
+      <div class="form-group"><label class="form-label">Team Name</label><input class="form-input" id="new-team-name" placeholder="e.g. Foxtrot"/></div>
+      <div class="form-group"><label class="form-label">Members</label><input type="number" class="form-input" id="new-team-members" placeholder="e.g. 8"/></div>
+    </div>
+    <div class="form-group"><label class="form-label">Specialization</label>
+      <select class="form-select" id="new-team-spec">
+        <option>Search & Rescue</option><option>Medical</option><option>Flood Rescue</option><option>Evacuation</option>
+      </select>
+    </div>
+    <div class="form-group"><label class="form-label">Assigned Zone</label>
+      <select class="form-select" id="new-team-zone">
+        <option>Zone A</option><option>Zone B</option><option>Zone C</option><option>Zone D</option><option>Base</option>
+      </select>
+    </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:10px">
+      <button class="btn btn-secondary" onclick="closeModal('addTeamModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="addTeam()">Add Team</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ──
+let victims = [
+  {id:'VIC-001',name:'Ravi Kumar',loc:'Block 7, Zone B',cond:'Critical',priority:94,status:'pending'},
+  {id:'VIC-002',name:'Sunita Devi',loc:'Near Bridge 12',cond:'Moderate',priority:71,status:'rescued'},
+  {id:'VIC-003',name:'Unknown M',loc:'Hillside Road, Zone C',cond:'Critical',priority:89,status:'pending'},
+  {id:'VIC-004',name:'Priya Sharma',loc:'Camp Entrance, Zone A',cond:'Minor',priority:32,status:'rescued'},
+  {id:'VIC-005',name:'Arjun Nair',loc:'Zone D Flood Area',cond:'Critical',priority:76,status:'pending'},
+  {id:'VIC-006',name:'Meena Bai',loc:'Zone B Collapse',cond:'Moderate',priority:58,status:'pending'},
+];
+
+let teams = [
+  {name:'Alpha',members:8,spec:'Search & Rescue',zone:'Zone B',status:'on-mission',rescued:12},
+  {name:'Bravo',members:6,spec:'Medical',zone:'Zone C',status:'on-mission',rescued:8},
+  {name:'Charlie',members:10,spec:'Evacuation',zone:'Base',status:'available',rescued:15},
+  {name:'Delta',members:7,spec:'Flood Rescue',zone:'Zone D',status:'on-mission',rescued:9},
+  {name:'Echo',members:5,spec:'Search & Rescue',zone:'Base',status:'standby',rescued:4},
+  {name:'Foxtrot',members:8,spec:'Medical',zone:'Zone A',status:'available',rescued:36},
+];
+
+let chatMessages = [
+  {user:'Coordinator Singh',msg:'Alpha team, status update on Zone B collapse?',color:'#ff3c3c'},
+  {user:'Alpha Lead',msg:'We have reached location. 6 survivors found, extracting now.',color:'#00d4aa'},
+  {user:'Medical Base',msg:'Ambulances dispatched to Zone B. ETA 5 minutes.',color:'#4a9eff'},
+];
+
+let recentReports = [];
+let reportCounter = 7;
+
+// ── NAVIGATION ──
+function showPage(id, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  if(el) el.classList.add('active');
+  const titles = {dashboard:'Dashboard',map:'Live Map',victims:'Victim Registry',teams:'Rescue Teams',resources:'Resource Management',comms:'Communication Hub',ai:'AI Priority Scoring',analytics:'Analytics',report:'Report a Victim'};
+  document.getElementById('page-title').textContent = titles[id] || id;
+  if(id==='map') setTimeout(initMap,100);
+  if(id==='analytics') setTimeout(initAnalyticsCharts,100);
+  if(id==='resources') setTimeout(initResourceChart,100);
+}
+
+// ── CLOCK ──
+function updateClock() {
+  const now = new Date();
+  const t = now.toLocaleTimeString('en-IN',{hour12:false});
+  document.getElementById('top-time').textContent = t;
+  document.getElementById('sidebar-time').textContent = t;
+}
+setInterval(updateClock,1000); updateClock();
+
+// ── TOAST ──
+function showToast(msg, icon='✓') {
+  const t = document.getElementById('toast');
+  document.getElementById('toast-msg').textContent = msg;
+  document.getElementById('toast-icon').textContent = icon;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 3200);
+}
+
+// ── MODAL ──
+function showModal(id){ document.getElementById(id).classList.add('show'); }
+function closeModal(id){ document.getElementById(id).classList.remove('show'); }
+
+// ── VICTIMS ──
+function renderVictims(filter='all') {
+  const tbody = document.getElementById('victim-tbody');
+
+  const list = filter==='all'
+    ? victims
+    : victims.filter(v => v.status===filter || v.cond.toLowerCase().includes(filter));
+
+  tbody.innerHTML = list.map(v => `
+    <tr>
+      <td><span style="font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--text-muted)">${v.id}</span></td>
+
+      <td style="font-weight:500">${v.name}</td>
+
+      <td style="font-size:12px;color:var(--text-muted)">${v.loc}</td>
+
+      <td>
+        <span class="pill ${
+          v.cond==='Critical' ? 'pill-red' :
+          v.cond==='Moderate' ? 'pill-orange' :
+          'pill-green'
+        }">${v.cond}</span>
+      </td>
+
+      <td>
+        <div style="font-family:'JetBrains Mono',monospace;font-weight:700;
+        color:${v.priority>80?'var(--critical)':v.priority>60?'var(--warning)':'var(--safe)'}">
+          ${v.priority}
+        </div>
+        <div class="priority-bar" style="width:80px">
+          <div class="priority-fill"
+            style="width:${v.priority}%;
+            background:${v.priority>80?'var(--critical)':v.priority>60?'var(--warning)':'var(--safe)'}">
+          </div>
+        </div>
+      </td>
+
+      <td>
+        <span class="pill ${v.status==='rescued'?'pill-green':'pill-orange'}">
+          ${v.status}
+        </span>
+      </td>
+
+      <!-- 🖼 IMAGE COLUMN -->
+      <td>
+        ${
+          v.image
+          ? `<img src="${v.image}" width="50" height="50"
+               style="border-radius:6px;object-fit:cover;border:1px solid #ccc">`
+          : `<span style="color:gray;font-size:12px">No Image</span>`
+        }
+      </td>
+
+      <td>
+        ${
+          v.status!=='rescued'
+          ? `<button class="btn btn-green btn-sm" onclick="markRescued('${v.id}')">✓ Rescued</button>`
+          : `<span style="color:var(--text-muted);font-size:12px">Done</span>`
+        }
+      </td>
+    </tr>
+  `).join('');
+}
+
+// ── TEAMS ──
+function renderTeams() {
+  const statusColors = {'on-mission':'pill-red','available':'pill-green','standby':'pill-blue'};
+  const statusLabel = {'on-mission':'On Mission','available':'Available','standby':'Standby'};
+  document.getElementById('team-grid').innerHTML = teams.map((t,i)=>`
+    <div class="team-card">
+      <div class="team-card-top">
+        <div class="team-name">Team ${t.name}</div>
+        <span class="pill ${statusColors[t.status]}">${statusLabel[t.status]}</span>
+      </div>
+      <div class="team-meta">${t.spec} · ${t.members} members</div>
+      <div class="team-meta">📍 ${t.zone}</div>
+      <div class="team-progress">🏅 ${t.rescued} rescued so far</div>
+      <div style="margin-top:10px;display:flex;gap:8px">
+        ${t.status!=='on-mission'?`<button class="btn btn-primary btn-sm" onclick="deployTeam(${i})">Deploy</button>`:''}
+        <button class="btn btn-secondary btn-sm" onclick="showToast('Team ${t.name} details viewed')">Details</button>
+      </div>
+    </div>`).join('');
+}
+function deployTeam(i) {
+  teams[i].status = 'on-mission';
+  renderTeams();
+  showToast(`🚑 Team ${teams[i].name} deployed!`,'🚑');
+}
+function addTeam() {
+  const name = document.getElementById('new-team-name').value || 'New Team';
+  teams.push({name,members:+document.getElementById('new-team-members').value||6,spec:document.getElementById('new-team-spec').value,zone:document.getElementById('new-team-zone').value,status:'available',rescued:0});
+  renderTeams();
+  closeModal('addTeamModal');
+  showToast(`✓ Team ${name} added successfully!`);
+}
+renderTeams();
+
+// ── REPORT VICTIM ──
+async function submitVictim() {
+    const formData = new FormData();
+
+    formData.append("name", document.getElementById('rep-name').value || "Unknown");
+    formData.append("age", document.getElementById('rep-age').value || "");
+    formData.append("location", document.getElementById('rep-loc').value || "");
+    formData.append("gps", document.getElementById('rep-gps').value || "");
+    formData.append("injury", document.getElementById('rep-injury').value);
+    formData.append("description", document.getElementById('rep-desc').value);
+    formData.append("reporter", document.getElementById('rep-reporter').value);
+    formData.append("phone", document.getElementById('rep-phone').value);
+    fetch("/api/report-victim/", {
+    method: "POST",
+    body: formData
+})
+.then(res => res.json())
+.then(data => {
+    console.log(data);
+});
+
+    // 📸 IMAGE FILE
+    const imageFile = document.getElementById('rep-image').files[0];
+    if (imageFile) {
+        formData.append("image", imageFile);
+    }
+
+    const res = await fetch('/api/add-victim/', {
+        method: 'POST',
+        body: formData   // ❗ NO JSON HERE
+    });
+
+    if (res.ok) {
+        showToast("🆘 Victim reported with image!", "🆘");
+        loadVictims();
+    } else {
+        showToast("⚠ Error submitting report", "⚠");
+    }
+}
+// ── MAP ──
+let mapInitialized = false, leafletMap;
+
+function initMap() {
+  if(mapInitialized) return;
+  mapInitialized = true;
+
+  // Default fallback (if location denied)
+  const defaultLat = 12.97;
+  const defaultLng = 77.59;
+
+  leafletMap = L.map('map').setView([defaultLat, defaultLng], 13);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© OpenStreetMap'
+  }).addTo(leafletMap);
+
+  // 🎯 GET LIVE LOCATION
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      function(position) {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+
+        // Move map to user location
+        leafletMap.setView([lat, lng], 15);
+
+        // 👤 Add user marker
+        const userIcon = L.divIcon({
+          html:'<div style="background:#00ff00;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 8px #00ff00"></div>',
+          iconSize:[16,16],
+          className:''
+        });
+
+        L.marker([lat, lng], {icon: userIcon})
+          .addTo(leafletMap)
+          .bindPopup("📍 You are here")
+          .openPopup();
+      },
+      function() {
+        console.log("Location access denied, using default");
+      }
+    );
+  }
+
+  // ✅ KEEP ALL YOUR EXISTING MARKERS (UNCHANGED)
+
+  const victimIcon = L.divIcon({html:'<div style="background:#ff3c3c;width:12px;height:12px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 6px #ff3c3c"></div>',iconSize:[14,14],className:''});
+  const teamIcon = L.divIcon({html:'<div style="background:#00d4aa;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 6px #00d4aa"></div>',iconSize:[16,16],className:''});
+  const campIcon = L.divIcon({html:'<div style="background:#4a9eff;width:16px;height:16px;border-radius:3px;border:2px solid #fff;box-shadow:0 0 6px #4a9eff"></div>',iconSize:[18,18],className:''});
+
+  [[12.98,77.60,'Victim: Ravi Kumar — Critical'],[12.96,77.57,'Victim: Unknown — Critical'],[12.975,77.605,'Victim: Arjun Nair — Flood Zone']]
+  .forEach(([lat,lng,p])=>L.marker([lat,lng],{icon:victimIcon}).addTo(leafletMap).bindPopup(`<b style="color:#ff3c3c">🆘 ${p}</b>`));
+
+  [[12.972,77.595,'Team Alpha — On Mission'],[12.965,77.585,'Team Bravo — On Mission']]
+  .forEach(([lat,lng,p])=>L.marker([lat,lng],{icon:teamIcon}).addTo(leafletMap).bindPopup(`<b style="color:#00d4aa">🚑 ${p}</b>`));
+
+  [[12.980,77.575,'Camp Alpha — Operational'],[12.960,77.610,'Camp Beta — Low Stock']]
+  .forEach(([lat,lng,p])=>L.marker([lat,lng],{icon:campIcon}).addTo(leafletMap).bindPopup(`<b style="color:#4a9eff">🏕 ${p}</b>`));
+
+  L.circle([12.975,77.600],{color:'#ff3c3c',fillColor:'#ff3c3c',fillOpacity:.08,radius:600})
+    .addTo(leafletMap).bindPopup('🔴 Zone B — Critical');
+
+  L.circle([12.963,77.583],{color:'#ff8c00',fillColor:'#ff8c00',fillOpacity:.08,radius:500})
+    .addTo(leafletMap).bindPopup('🟠 Zone D — High Risk');
+}
+
+// ── CHAT ──
+function renderChat(window, msgs) {
+  const colors=['#ff3c3c','#00d4aa','#4a9eff','#ff8c00','#c084fc'];
+  window.innerHTML = msgs.map((m,i)=>`
+    <div class="chat-msg">
+      <div class="chat-avatar" style="background:${colors[i%colors.length]}22;color:${colors[i%colors.length]}">${m.user[0]}</div>
+      <div>
+        <div class="chat-meta">${m.user}</div>
+        <div class="chat-bubble">${m.msg}</div>
+      </div>
+    </div>`).join('');
+  window.scrollTop = window.scrollHeight;
+}
+function sendChat() {
+  const input = document.getElementById('chat-input');
+  if(!input.value.trim()) return;
+  chatMessages.push({user:'You',msg:input.value,color:'#c084fc'});
+  renderChat(document.getElementById('chat-window'), chatMessages);
+  input.value='';
+}
+renderChat(document.getElementById('chat-window'), chatMessages);
+
+// ── BOT ──
+const botReplies = {
+  'food':'🏕 Nearest relief camp: Camp Alpha, 1.2km north. Food packets available. 📞 Call 1078 for pickup.',
+  'water':'🚰 Water tankers are at Zone A (0.8km) and Zone C (1.5km). Teams can escort you safely.',
+  'injur':'🚑 Medical emergency! Stay calm. Ambulance dispatched. Call 102 immediately. Your location has been flagged.',
+  'trap':'🆘 Stay in place! Mark your location if possible. Team Delta is nearby — ETA 12 min. Call 101.',
+  'camp':'📍 Nearest camps: Camp Alpha (1.2km N), Camp Beta (2.0km E). Both accepting evacuees.',
+  'evacu':'🚗 Evacuation Route: Follow NH-48 → Turn at bridge → Camp Alpha. Avoid flooded underpasses.',
+};
+let botMsgs = [{user:'ResQ Bot',msg:'Hello! I\'m the ResQ helpline bot. How can I help you?',color:'#00d4aa'}];
+function sendBot(){
+  const inp = document.getElementById('bot-input');
+  const msg = inp.value.trim(); if(!msg) return;
+  botMsgs.push({user:'You',msg,color:'#c084fc'});
+  const key = Object.keys(botReplies).find(k=>msg.toLowerCase().includes(k))||null;
+  const reply = key?botReplies[key]:'I\'m checking resources. For urgent help: 🆘 1078 | 🚑 102 | 🔥 101';
+  setTimeout(()=>{ botMsgs.push({user:'ResQ Bot',msg:reply,color:'#00d4aa'}); renderChat(document.getElementById('bot-window'),botMsgs); },600);
+  renderChat(document.getElementById('bot-window'),botMsgs);
+  inp.value='';
+}
+function botQuick(q){ document.getElementById('bot-input').value=q; sendBot(); }
+renderChat(document.getElementById('bot-window'),botMsgs);
+
+// ── BROADCAST ──
+function broadcastMsg(){
+  const type=document.getElementById('ann-type').value;
+  const msg=document.getElementById('ann-msg').value;
+  if(!msg){showToast('⚠ Please write a message','⚠');return;}
+  const log=document.getElementById('broadcast-log');
+  log.innerHTML=`<div class="alert alert-green">✓ Broadcast sent: <b>${type}</b> — "${msg.slice(0,40)}..."</div>`+log.innerHTML;
+  document.getElementById('ann-msg').value='';
+  showToast('📢 Broadcast sent to all units!','📢');
+}
+
+// ── AI PRIORITY ──
+function calcPriority(){
+  const age=+document.getElementById('ai-age').value||30;
+  const injury=+document.getElementById('ai-injury').value;
+  const location=+document.getElementById('ai-location').value;
+  const time=Math.min(+document.getElementById('ai-time').value||1,10);
+  const cond=+document.getElementById('ai-cond').value;
+  const ageScore = age>70||age<5?3:age>55||age<12?2:1;
+  const score = Math.min(100,Math.round((injury*25+location*20+ageScore*15+cond*15+time*5)*0.85+Math.random()*5));
+  const label = score>80?'🔴 CRITICAL PRIORITY':score>60?'🟠 HIGH PRIORITY':score>40?'🟡 MEDIUM PRIORITY':'🟢 LOW PRIORITY';
+  const color = score>80?'var(--critical)':score>60?'var(--warning)':score>40?'#fbbf24':'var(--safe)';
+  const explanation = `This victim has been scored ${score}/100 based on: ${injury===3?'Critical injury':'injury level'}, ${age>65?'elderly patient (high risk)':age<12?'child (high risk)':'standard age group'}, ${location===3?'flood zone (extreme risk)':location===2?'unstable structure':'open area'}, ${time>5?'delayed response (urgency elevated)':'recent report'}, and ${cond>0?'vulnerable condition noted':'no special conditions'}. Recommend immediate dispatch.`;
+  document.getElementById('ai-score-val').textContent=score;
+  document.getElementById('ai-score-val').style.color=color;
+  document.getElementById('ai-score-label').textContent=label;
+  document.getElementById('ai-score-label').style.color=color;
+  document.getElementById('ai-explanation').textContent=explanation;
+  document.getElementById('ai-bar').style.width=score+'%';
+  document.getElementById('ai-bar').style.background=color;
+  document.getElementById('ai-result').classList.add('show');
+}
+
+// ── CHARTS ──
+function initDashChart(){
+  new Chart(document.getElementById('dashChart'),{
+    type:'line',
+    data:{labels:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],
+      datasets:[
+        {label:'Reported',data:[12,28,45,67,89,120,147],borderColor:'#ff3c3c',tension:.4,fill:false},
+        {label:'Rescued',data:[8,18,32,49,62,73,84],borderColor:'#00d4aa',tension:.4,fill:false}
+      ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#374151',boxWidth:12}}},scales:{x:{ticks:{color:'#6b7280'},grid:{color:'#e5e9f7'}},y:{ticks:{color:'#6b7280'},grid:{color:'#e5e9f7'}}}}
+  });
+}
+function initAnalyticsCharts(){
+  new Chart(document.getElementById('hourlyChart'),{
+    type:'bar',
+    data:{labels:['00','02','04','06','08','10','12','14','16','18','20','22'],
+      datasets:[{label:'Reports',data:[3,1,2,8,14,18,22,16,24,20,12,7],backgroundColor:'rgba(255,60,60,.6)',borderColor:'#ff3c3c',borderWidth:1}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#374151'}}},scales:{x:{ticks:{color:'#374151'},grid:{color:'#e5e9f7'}},y:{ticks:{color:'#374151'},grid:{color:'#e5e9f7'}}}}
+  });
+  new Chart(document.getElementById('statusChart'),{
+    type:'doughnut',
+    data:{labels:['Rescued','Pending','Critical'],datasets:[{data:[84,45,18],backgroundColor:['rgba(0,212,170,.7)','rgba(255,140,0,.7)','rgba(255,60,60,.7)'],borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#374151'}}}}
+  });
+  initHeatmap();
+}
+function initResourceChart(){
+  new Chart(document.getElementById('resourceChart'),{
+    type:'bar',
+    data:{labels:['Camp Alpha','Camp Beta','Camp Gamma','Camp Delta'],
+      datasets:[
+        {label:'Food',data:[2400,1200,3200,0],backgroundColor:'rgba(0,212,170,.6)'},
+        {label:'Water',data:[1800,900,1500,0],backgroundColor:'rgba(74,158,255,.6)'},
+        {label:'Medical',data:[80,40,60,0],backgroundColor:'rgba(255,60,60,.6)'},
+      ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#374151'}}},scales:{x:{ticks:{color:'#374151'},grid:{color:'#e5e9f7'}},y:{ticks:{color:'#374151'},grid:{color:'#e5e9f7'}}}}
+  });
+}
+function initHeatmap(){
+  const canvas=document.getElementById('heatmapCanvas');
+  const ctx=canvas.getContext('2d');
+  canvas.width=canvas.offsetWidth||800;
+  canvas.height=canvas.offsetHeight||220;
+  const points=[{x:.3,y:.4,r:80,intensity:.9},{x:.6,y:.5,r:60,intensity:.7},{x:.5,y:.3,r:50,intensity:.5},{x:.2,y:.7,r:40,intensity:.4},{x:.8,y:.6,r:35,intensity:.3}];
+  points.forEach(p=>{
+    const gx=p.x*canvas.width, gy=p.y*canvas.height;
+    const g=ctx.createRadialGradient(gx,gy,0,gx,gy,p.r*2);
+    const a=p.intensity;
+    g.addColorStop(0,`rgba(255,60,60,${a})`);
+    g.addColorStop(.5,`rgba(255,140,0,${a*.5})`);
+    g.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=g;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+  });
+}
+
+// ── INIT ──
+setTimeout(initDashChart, 200);
+async function loadVictims() {
+    const res = await fetch('/api/victims/');
+    const data = await res.json();
+
+    const tbody = document.getElementById('victim-tbody');
+    tbody.innerHTML = '';
+
+    data.forEach(v => {
+        tbody.innerHTML += `
+            <tr>
+                <td>${v.id}</td>
+                <td>${v.name}</td>
+                <td>${v.location}</td>
+                <td>${v.injury}</td>
+                <td>${v.priority}</td>
+                <td>${v.status}</td>
+                <td><button onclick="rescue(${v.id})">Rescue</button></td>
+            </tr>
+        `;
+    });
+}
+window.onload = loadVictims;
+async function submitVictim() {
+    const data = {
+        name: document.getElementById('rep-name').value,
+        age: document.getElementById('rep-age').value,
+        location: document.getElementById('rep-loc').value,
+        gps: document.getElementById('rep-gps').value,
+        injury: document.getElementById('rep-injury').value
+    };
+
+    await fetch('/api/add-victim/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    });
+
+    alert("Victim reported!");
+}
+async function rescue(id) {
+    await fetch(`/api/rescue-victim/${id}/`, {
+        method: 'POST'
+    });
+
+    showToast("🚑 Victim marked as rescued");
+    loadVictims();
+}
+</script>
+</body>
+</html>
